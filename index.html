@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>monitor gamer</title>
+<meta name="theme-color" content="#14121f" id="cor-tema">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gamer">
+<script>try { var t = localStorage.getItem('mg-tema'); if (t) document.documentElement.dataset.tema = t; } catch (e) {}</script>
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<link rel="icon" href="icones/icone-192.png">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div class="moldura">
+  <main id="lista"></main>
+  <aside id="detalhe" aria-live="polite"></aside>
+</div>
+<nav id="barra">
+  <button data-vai="inicio"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>Início</button>
+  <button data-vai="jogos"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="11" rx="5.5"/><path d="M7 10.5v4M5 12.5h4M15.5 11h.01M18 14h.01"/></svg>Jogos</button>
+  <button data-vai="consoles"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Consoles</button>
+  <button data-vai="guias"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 1.5-2M4 12l1 1 1.5-2M4 18l1 1 1.5-2"/></svg>Guias</button>
+  <button data-vai="updates"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/></svg>Updates</button>
+</nav>
+<script src="dados.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
