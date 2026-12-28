@@ -28,10 +28,10 @@ const carregar = (id) => (cache[id] ||= pegar(`${id}.json`).catch((e) => { delet
 // "L/" = LaunchBox, só imagens do tipo "Box - Front" (caixa oficial)
 // "E/" = arte oficial da eShop, usada quando o jogo não tem foto de caixa
 // "P/" = imagem oficial da PlayStation Store, já pedida em tamanho menor
-// "S/" = loja antiga da Sony: alguns jogos não têm imagem lá
+// "G/" = GameTDB e "X/" = coleção do xlenore, as duas pelo código do disco
 // "I/" = imagem da IGDB (não garante que é a caixa oficial)
 // "T/" = TheGamesDB, só caixas com a faixa do console conferida
-const urlCapa = (con, c) => (c.startsWith('T/') ? `https://cdn.thegamesdb.net/images/medium/boxart/front/${c.slice(2)}` : c.startsWith('I/') ? `https://images.igdb.com/igdb/image/upload/t_cover_big_2x/${c.slice(2)}.jpg` : c.startsWith('S/') ? `https://store.playstation.com/store/api/chihiro/00_09_000/container/${c.slice(2)}/image?w=440&h=440` : c.startsWith('P/') ? `https://image.api.playstation.com/${c.slice(2)}?w=440` : c.startsWith('E/') ? `https://img-eshop.cdn.nintendo.net/i/${encodeURIComponent(c.slice(2))}` : c.startsWith('L/') ? `https://images.launchbox-app.com/${encodeURIComponent(c.slice(2))}` : `https://raw.githubusercontent.com/libretro-thumbnails/${con.capas}/master/Named_Boxarts/${encodeURIComponent(c)}.png`);
+const urlCapa = (con, c) => (c.startsWith('G/') ? `https://art.gametdb.com/${c.slice(2)}` : c.startsWith('X/') ? `https://raw.githubusercontent.com/xlenore/${c.slice(2).replace('/', '/main/covers/default/')}` : c.startsWith('T/') ? `https://cdn.thegamesdb.net/images/medium/boxart/front/${c.slice(2)}` : c.startsWith('I/') ? `https://images.igdb.com/igdb/image/upload/t_cover_big_2x/${c.slice(2)}.jpg` : c.startsWith('S/') ? `https://store.playstation.com/store/api/chihiro/00_09_000/container/${c.slice(2)}/image?w=440&h=440` : c.startsWith('P/') ? `https://image.api.playstation.com/${c.slice(2)}?w=440` : c.startsWith('E/') ? `https://wsrv.nl/?w=600&output=webp&q=82&url=${encodeURIComponent(`https://img-eshop.cdn.nintendo.net/i/${c.slice(2)}`)}` : c.startsWith('L/') ? `https://images.launchbox-app.com/${encodeURIComponent(c.slice(2))}` : `https://raw.githubusercontent.com/libretro-thumbnails/${con.capas}/master/Named_Boxarts/${encodeURIComponent(c)}.png`);
 // na grade vai uma versão pequena (uns 20 KB em vez de até 900 KB). LaunchBox, eShop e libretro não têm versão
 // pequena: quem reduz é o wsrv.nl, que recebe só o endereço da capa
 function urlPequena(con, c) {
@@ -39,6 +39,7 @@ function urlPequena(con, c) {
   if (c.startsWith('T/')) return u.replace('/medium/', '/thumb/');
   if (c.startsWith('I/')) return u.replace('t_cover_big_2x', 't_cover_big');
   if (c.startsWith('P/')) return u.replace('w=440', 'w=240');
+  if (c.startsWith('E/')) return u.replace('w=600', 'w=240'); // a Nintendo não deixa outro site mostrar a imagem direto
   return `https://wsrv.nl/?w=240&output=webp&q=78&url=${encodeURIComponent(u)}`;
 }
 // a conexão às vezes cai no meio de muitas capas: tenta mais 3 vezes antes de desistir
@@ -49,14 +50,26 @@ function deNovo(img, desistir = () => img.remove()) {
   const url = (img.dataset.u ||= img.src);
   setTimeout(() => { if (img.isConnected) img.src = `${url}${url.includes('?') ? '&' : '?'}t=${n}`; }, 700 * n + Math.random() * 600);
 }
-const arte = (con, c, nome) => `<span class="sem">${esc(nome)}</span>${c ? `<img loading="lazy" decoding="async" alt="" referrerpolicy="no-referrer" data-g="${esc(urlCapa(con, c))}" src="${esc(urlPequena(con, c))}" onerror="deNovo(this)">` : ''}`;
+// se quem reduz estiver lento, a capa que está na tela há mais de 2 segundos vem direto da fonte
+setInterval(() => {
+  if (document.hidden) return;
+  for (const img of document.querySelectorAll('img[data-g]:not([data-d])')) {
+    if (img.complete && img.naturalWidth) { img.dataset.d = 1; continue; }
+    const r = img.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) continue;
+    const s = +(img.dataset.s || 0) + 1; img.dataset.s = s;
+    if (s > 2) { img.dataset.d = 1; img.dataset.u = img.dataset.g; img.src = img.dataset.g; }
+  }
+}, 1000);
+const arte = (con, c, nome) => `<span class="sem">${esc(nome)}</span>${c ? `<img loading="lazy" decoding="async" alt="" referrerpolicy="origin" data-g="${esc(urlCapa(con, c))}" src="${esc(urlPequena(con, c))}" onload="this.previousElementSibling?.remove()" onerror="deNovo(this)">` : ''}`;
 
 /** versão mostrada: a lista já vem na ordem Americano > Europeu > Japonês > Outros */
 function versaoPara(j, reg, pais) {
   if (reg === 'todos') return j.v[0];
+  if (reg === 'eu' && !pais) { const uk = j.v.find((v) => v[0].includes('UK') && !v[6]); if (uk) return uk; } // na Europa, a britânica é a padrão
   return j.v.find((v) => (pais ? v[0].includes(pais) : gruposDe(v[0]).has(reg)));
 }
-const nomeV = (j, v) => v[1] || j.n;
+const nomeV = (j, v) => (v[6] ? j.n : v[1] || j.n); // v[6] = edição (Collector's, Deluxe...)
+const chaveV = (j, v) => `v:${v[0].join('/')}:${v[1] || j.n}:${v[4]}`;
 const capaV = (j, v) => v[5] || (v[5] === 0 ? j.c : '') || '';
 const pontos = (j) => { const g = new Set(j.v.flatMap((v) => [...gruposDe(v[0])])); return ['us', 'eu', 'jp', 'ou'].filter((x) => g.has(x)).map((x) => `<i class="${x}"></i>`).join(''); };
 
@@ -86,10 +99,10 @@ const telas = {
   async jogos() {
     const con = est.con ||= consoles.find((c) => c.id === 'snes');
     $('#lista').innerHTML = `<div class="topo"><div><h1>${esc(con.nome)}</h1><p class="sub">${esc(con.fab)}, ${con.ano}</p></div></div>
-      <select class="campo" id="troca" aria-label="Console">${Object.entries(TIPO).map(([t, n]) => `<optgroup label="${n}">${consoles.filter((c) => c.tipo === t).map((c) => `<option value="${c.id}"${c === con ? ' selected' : ''}>${esc(c.nome)}${c.jogos ? ` (${num(c.jogos)})` : ' (em breve)'}</option>`).join('')}</optgroup>`).join('')}</select>
+      <select class="campo" id="troca" aria-label="Console">${Object.entries(TIPO).map(([t, n]) => `<optgroup label="${n}">${consoles.filter((c) => c.tipo === t).map((c) => `<option value="${c.id}"${c === con ? ' selected' : ''}>${esc(c.nome)}${c.jogos ? ` (${num(c.jogos)})` : ''}</option>`).join('')}</optgroup>`).join('')}</select>
       <div id="corpo"></div>`;
     $('#troca').onchange = (e) => abrirConsole(e.target.value);
-    if (!con.jogos) { $('#corpo').innerHTML = '<div class="aviso">A lista deste console ainda não entrou.</div>'; return; }
+    if (!con.jogos) { $('#corpo').innerHTML = '<p class="vazio-msg">Nenhum jogo cadastrado.</p>'; return; }
     $('#corpo').innerHTML = '<p class="vazio-msg">Abrindo a lista…</p>';
     const d = await carregar(con.id);
     if (est.con !== con || est.tela !== 'jogos') return;
@@ -99,43 +112,43 @@ const telas = {
     $('#q').oninput = (e) => { est.q = e.target.value; clearTimeout(espera); espera = setTimeout(() => grade(con, d), 150); };
     filtros(con, d); grade(con, d);
   },
-  guias() { $('#lista').innerHTML = '<h1>Guias</h1><p class="sub">Como ligar e jogar em cada console.</p><div class="aviso">Esta parte entra depois do catálogo, quando você cadastrar os seus aparelhos.</div>'; },
-  updates() { $('#lista').innerHTML = '<h1>Updates</h1><p class="sub">Como atualizar cada programa e o que está há mais tempo parado.</p><div class="aviso">Esta parte entra junto com os guias.</div>'; },
+  guias() { $('#lista').innerHTML = '<h1>Guias</h1><p class="vazio-msg">Nenhum guia cadastrado.</p>'; },
+  updates() { $('#lista').innerHTML = '<h1>Updates</h1><p class="vazio-msg">Nenhuma atualização cadastrada.</p>'; },
 };
 telas.ajustes = () => {
   const claro = document.documentElement.dataset.tema === 'claro';
   $('#lista').innerHTML = `<div class="topo"><h1>Ajustes</h1></div>
-    <h2>Suas marcações</h2><div class="cartao-aj"><p id="sync"></p>${ligada() ? '<button class="botao" id="agora">Sincronizar agora</button>' : ''}</div>
-    ${NO_PC ? '' : `<h2>Listas dos consoles</h2><div class="cartao-aj"><p id="guardado">Cada console fica guardado neste aparelho depois que você abre a primeira vez. Guardar todos baixa uns 45 MB e ocupa 120 MB. As capas sempre precisam de internet.</p><button class="botao" id="baixa">Guardar tudo para usar sem internet</button></div>`}
+    <h2>Sincronização</h2><div class="cartao-aj"><p id="sync"></p>${ligada() ? '<button class="botao" id="agora">Sincronizar agora</button>' : ''}</div>
+    ${NO_PC ? '' : `<h2>Listas dos consoles</h2><div class="cartao-aj"><p>Download de 45 MB. As capas precisam de internet.</p><button class="botao" id="baixa">Baixar para usar sem internet</button></div>`}
     <h2>Aparência</h2><div class="cartao-aj"><button class="botao" id="tema">Usar modo ${claro ? 'escuro' : 'claro'}</button></div>
-    ${CHAVE ? '<h2>Chave de acesso</h2><div class="cartao-aj"><p>A chave está guardada só neste aparelho.</p><button class="botao" id="sai">Tirar a chave deste aparelho</button></div>' : ''}
+    ${CHAVE ? '<h2>Chave de acesso</h2><div class="cartao-aj"><button class="botao" id="sai">Remover chave</button></div>' : ''}
     <p class="sub" style="margin-top:26px">Capas e dados: LaunchBox Games Database, TheGamesDB, IGDB.com, libretro, Nintendo e PlayStation. Uso pessoal.</p>`;
   mostraSync();
   $('#tema').onclick = () => { const t = claro ? 'escuro' : 'claro'; document.documentElement.dataset.tema = t; try { localStorage.setItem('mg-tema', t); } catch { /* sem armazenamento */ } $('#cor-tema').content = getComputedStyle(document.body).backgroundColor; ir('ajustes'); };
   if ($('#agora')) $('#agora').onclick = () => sincronizar();
-  if ($('#sai')) $('#sai').onclick = () => { if (confirm(PEND ? 'Há marcações que ainda não foram enviadas. Tirar a chave mesmo assim?' : 'Tirar a chave deste aparelho? Para voltar, você cola a chave de novo.')) { sair(); location.reload(); } };
+  if ($('#sai')) $('#sai').onclick = () => { if (confirm(PEND ? 'Há alterações não sincronizadas. Remover a chave mesmo assim?' : 'Remover a chave deste aparelho?')) { sair(); location.reload(); } };
   if ($('#baixa')) $('#baixa').onclick = async (e) => {
     const b = e.currentTarget, arqs = Object.keys(ARVORE.sha); let n = 0, falhou = 0; b.disabled = true;
-    const um = async () => { for (let a; (a = arqs.pop());) { try { await guardar(a); } catch { falhou++; } n++; if (b.isConnected) b.textContent = `Guardando… ${Math.round(n / (n + arqs.length) * 100)}%`; } };
+    const um = async () => { for (let a; (a = arqs.pop());) { try { await guardar(a); } catch { falhou++; } n++; if (b.isConnected) b.textContent = `Baixando… ${Math.round(n / (n + arqs.length) * 100)}%`; } };
     await Promise.all([um(), um(), um(), um()]);
-    if (b.isConnected) { b.disabled = false; b.textContent = falhou ? `Faltaram ${falhou} arquivos. Tentar de novo` : 'Tudo guardado neste aparelho'; }
+    if (b.isConnected) { b.disabled = false; b.textContent = falhou ? `${falhou} arquivos pendentes. Continuar` : 'Download concluído'; }
   };
 };
 function mostraSync(girando) {
   const el = $('#sync'); if (!el) return;
-  el.textContent = !ligada() ? 'Aqui no PC as marcações ficam só neste navegador.' : girando ? 'Sincronizando…' : SYNC.erro ? `${SYNC.erro}. ${PEND ? 'Suas marcações estão guardadas aqui e vão quando der certo.' : ''}` : SYNC.ultima ? `Sincronizado ${new Date(SYNC.ultima).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}.` : 'Ainda não sincronizou.';
+  el.textContent = !ligada() ? 'Sincronização desligada.' : girando ? 'Sincronizando…' : SYNC.erro ? `${SYNC.erro}. ${PEND ? 'Alterações pendentes.' : ''}` : SYNC.ultima ? `Sincronizado ${new Date(SYNC.ultima).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}.` : 'Não sincronizado.';
 }
 function boasVindas(msg = '') {
   $('#barra').hidden = true; vazioDetalhe();
-  $('#lista').innerHTML = `<div class="entrada"><img src="icones/icone-192.png" alt="" width="96" height="96"><h1>monitor gamer</h1><p class="sub">Cole a chave de acesso para abrir a sua coleção. É só na primeira vez neste aparelho.</p>
-    <form><input class="campo" id="chave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cole a chave aqui" aria-label="Chave de acesso"><button class="botao cheio">Entrar</button></form><p id="erro" class="erro" role="alert">${esc(msg)}</p></div>`;
+  $('#lista').innerHTML = `<div class="entrada"><img src="icones/icone-192.png" alt="" width="96" height="96"><h1>monitor gamer</h1><p class="sub">Informe a chave de acesso</p>
+    <form><input class="campo" id="chave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Chave de acesso" aria-label="Chave de acesso"><button class="botao cheio">Entrar</button></form><p id="erro" class="erro" role="alert">${esc(msg)}</p></div>`;
   $('form').onsubmit = async (e) => {
     e.preventDefault(); const b = $('form .botao'); b.disabled = true; b.textContent = 'Conferindo…'; $('#erro').textContent = '';
     try { await entrar($('#chave').value); await comecar(); } catch (x) { $('#erro').textContent = `${x.message}.`; b.disabled = false; b.textContent = 'Entrar'; }
   };
 }
 const soma = (f) => consoles.filter((c) => c.fab === f).reduce((s, c) => s + c.jogos, 0);
-const cartao = (c) => `<button class="console${c.jogos ? '' : ' vazio'}" data-con="${c.id}"><strong>${esc(c.nome)}</strong><small>${c.jogos ? `${num(c.jogos)} jogos` : 'Em breve'}</small>${c.jogos ? `<span class="barra-reg">${['us', 'eu', 'jp', 'ou'].filter((r) => c[r]).map((r) => `<i class="${r}" style="flex:${c[r]}"></i>`).join('')}</span>` : ''}</button>`;
+const cartao = (c) => `<button class="console${c.jogos ? '' : ' vazio'}" data-con="${c.id}"><strong>${esc(c.nome)}</strong><small>${c.jogos ? `${num(c.jogos)} jogos` : 'Nenhum jogo'}</small>${c.jogos ? `<span class="barra-reg">${['us', 'eu', 'jp', 'ou'].filter((r) => c[r]).map((r) => `<i class="${r}" style="flex:${c[r]}"></i>`).join('')}</span>` : ''}</button>`;
 
 function filtros(con, d) {
   $('#regs').innerHTML = REG.filter(([r]) => r === 'todos' || con[r]).map(([r, n]) => `<button class="pilula ${r}${est.reg === r ? ' on' : ''}" data-reg="${r}" aria-pressed="${est.reg === r}">${r === 'todos' ? '' : '<i></i>'}${n}${SIGLA[r] ? ` · ${SIGLA[r]}` : ''}</button>`).join('');
@@ -161,14 +174,14 @@ function grade(con, d) {
   let itens, desenha;
   if (est.aba === 'dlc') {
     itens = d.dlc.filter((x) => (est.reg === 'todos' || (est.pais ? x[2].includes(est.pais) : gruposDe(x[2]).has(est.reg))) && (!q.length || bate(x[0])));
-    desenha = (x) => { const j = d.jogos[x[1]]; return `<button class="linha"${j ? ` data-j="${x[1]}"` : ' disabled'}><div>${esc(x[0])}<small>${j ? `Para ${esc(j.n)}` : 'Jogo base não identificado'}</small></div></button>`; };
+    desenha = (x) => { const j = d.jogos[x[1]]; return `<button class="linha"${j ? ` data-j="${x[1]}"` : ' disabled'}><div>${esc(x[0])}<small>${j ? `Para ${esc(j.n)}` : ''}</small></div></button>`; };
   } else {
     itens = [];
     d.jogos.forEach((j, n) => {
       let v = versaoPara(j, est.reg, est.pais);
       if (!v) return;
       if (est.fmt) { const f = est.fmt === 'd' ? 1 : 0; v = v[4] === f ? v : j.v.find((x) => x[4] === f && (est.reg === 'todos' || (est.pais ? x[0].includes(est.pais) : gruposDe(x[0]).has(est.reg)))); if (!v) return; }
-      if (est.so && !j.v.every((x) => { const g = gruposDe(x[0]); return g.size === 1 && g.has(est.reg); })) return;
+      if (est.so && !j.v.filter((x) => !x[6]).every((x) => { const g = gruposDe(x[0]); return g.size === 1 && g.has(est.reg); })) return;
       if (est.meus && !tenho(idJogo(con, j))) return;
       if (q.length && ![j.n, ...j.v.map((x) => x[1])].some((t) => t && bate(t))) return;
       itens.push([n, j, v]);
@@ -183,7 +196,7 @@ function grade(con, d) {
   mais(); olho?.disconnect();
   olho = new IntersectionObserver((e) => { if (e[0].isIntersecting) { mais(); olho.unobserve($('#fim')); if (feito < itens.length) olho.observe($('#fim')); } }, { rootMargin: '900px' });
   olho.observe($('#fim'));
-  g.onclick = (e) => { const b = e.target.closest('[data-j]'); if (b) detalhe(con, d, +b.dataset.j, +(b.dataset.v || 0)); };
+  g.onclick = (e) => { const b = e.target.closest('[data-j]'); if (b) detalhe(con, d, +b.dataset.j, +(b.dataset.v || 0), est.reg); };
 }
 
 let indice;
@@ -201,23 +214,28 @@ async function buscarTudo() {
   alvo.onclick = async (e) => { const b = e.target.closest('[data-c]'); if (b) detalhe(consoles.find((c) => c.id === b.dataset.c), await carregar(b.dataset.c), +b.dataset.i, 0); };
 }
 
-function detalhe(con, d, n, vi) {
+const GRUPOS = [['us', 'Americano'], ['eu', 'Europeu'], ['jp', 'Japonês'], ['ou', 'Outros'], ['xx', 'Versão']];
+function detalhe(con, d, n, vi, aba) {
   const j = d.jogos[n], v = j.v[vi], id = idJogo(con, j), m = meus[id] || {}, el = $('#detalhe');
-  const dlc = d.dlc.filter((x) => x[1] === n), propria = capaV(j, v), capa = propria || j.c || '';
-  const daCapa = !propria && capa ? (j.cr || j.v[0][0][0]) : v[5] === 0 && j.cr && !v[0].includes(j.cr) ? j.cr : '';
-  const aviso = (t) => `<p class="sub" style="text-align:center">${t}</p>`;
-  const nota = /^[EPSI]\//.test(capa) ? aviso(j.v.every((x) => x[4] === 1) ? 'Arte da loja: só achei versão digital, sem caixa' : 'Arte de divulgação: ainda não achei a caixa deste console') : daCapa ? aviso(`Capa da versão: ${PAIS[daCapa] || daCapa}`) : '';
-  const f = [['Console', con.nome], ['Ano', j.a], ['Desenvolvedora', j.d], ['Publicadora', j.p], ['Gênero', j.g], ['Jogadores', j.j], ['Idiomas', v[2] && v[2].split(/[,+]/).map((l) => LINGUA[l.slice(0, 2)] || l).join(', ')], ['Código', v[3]], ['Formato', ['Físico', 'Digital', ''][v[4]]]].filter((x) => x[1]);
+  const dlc = d.dlc.filter((x) => x[1] === n), capa = capaV(j, v) || j.c || '';
+  const comuns = j.v.map((x, i) => [x, i]).filter(([x]) => !x[6]), edicoes = j.v.map((x, i) => [x, i]).filter(([x]) => x[6]);
+  const abas = GRUPOS.map(([g, t]) => [g, t, comuns.filter(([x]) => gruposDe(x[0]).has(g)).sort(([a], [b]) => (g === 'eu' ? b[0].includes('UK') - a[0].includes('UK') : 0))]).filter((x) => x[2].length);
+  const atual = abas.find((x) => x[0] === aba && x[2].some(([, i]) => i === vi)) || abas.find((x) => x[2].some(([, i]) => i === vi)) || abas[0];
+  const pais = (x, g) => { const r = x[0].filter((y) => gruposDe([y]).has(g)); return r.map((y) => PAIS[y] || y).join(', '); };
+  const f = [['Console', con.nome], ['Edição', v[6]], ['Ano', j.a], ['Desenvolvedora', j.d], ['Publicadora', j.p], ['Gênero', j.g], ['Jogadores', j.j], ['Idiomas', v[2] && v[2].split(/[,+]/).map((l) => LINGUA[l.slice(0, 2)] || l).join(', ')], ['Código', v[3]], ['Formato', ['Físico', 'Digital', ''][v[4]]]].filter((x) => x[1]);
+  const botao = (x) => { const k = chaveV(j, x), on = !!m[k]; return `<button class="pilula ou tem${on ? ' on' : ''}" data-m="${esc(k)}" aria-pressed="${on}">${on ? 'Tenho' : 'Não tenho'}</button>`; };
+  const nome = nomeV(j, v);
   el.innerHTML = `<div class="topo"><button class="pilula fechar">‹ Voltar</button><span></span></div>
-    <div class="capa-grande">${capa ? `<img referrerpolicy="no-referrer" src="${esc(urlCapa(con, capa))}" alt="Capa de ${esc(nomeV(j, v))}">` : `<span class="sem">${esc(nomeV(j, v))}</span>`}</div>
-    ${nota}<h1>${esc(nomeV(j, v))}</h1>${nomeV(j, v) !== j.n ? `<p class="sub">Nome principal: ${esc(j.n)}</p>` : ''}
-    <div class="acoes">${[['fav', 'Favorito'], ['zer', 'Zerado'], ['qro', 'Quero jogar']].map(([k, t]) => `<button class="pilula${m[k] ? ' on' : ''}" data-m="${k}" aria-pressed="${!!m[k]}">${t}</button>`).join('')}</div>
+    <div class="capa-grande">${capa ? `<img referrerpolicy="origin" src="${esc(urlCapa(con, capa))}" alt="Capa de ${esc(nome)}">` : `<span class="sem">${esc(nome)}</span>`}</div>
+    <h1>${esc(nome)}</h1>${nome !== j.n ? `<p class="sub">${esc(j.n)}</p>` : ''}
+    ${abas.length ? `<div class="faixa abas" role="tablist">${abas.map(([g, t, l]) => `<button class="pilula ${g}${atual && g === atual[0] && !v[6] ? ' on' : ''}" role="tab" aria-selected="${!!atual && g === atual[0] && !v[6]}" data-g="${g}" data-vi="${l[0][1]}"><i></i>${t}</button>`).join('')}</div>` : ''}
+    ${atual && !v[6] && atual[2].length > 1 ? `<div class="faixa sub-abas" role="tablist">${atual[2].map(([x, i]) => `<button class="${i === vi ? 'on' : ''}" role="tab" aria-selected="${i === vi}" data-g="${atual[0]}" data-vi="${i}">${esc(pais(x, atual[0]))}${x[4] === 1 && atual[2].some(([y]) => y[4] !== 1) ? ' · Digital' : ''}</button>`).join('')}</div>` : ''}
+    <div class="acoes">${botao(v)}${[['fav', 'Favorito'], ['zer', 'Zerado'], ['qro', 'Quero jogar']].map(([k, t]) => `<button class="pilula${m[k] ? ' on' : ''}" data-m="${k}" aria-pressed="${!!m[k]}">${t}</button>`).join('')}</div>
     <dl class="ficha">${f.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>
-    <h2>${j.v.length > 1 ? `${j.v.length} versões` : 'Versão'}</h2>
-    ${j.v.map((x, i) => { const k = `v:${x[0].join('/')}:${nomeV(j, x)}:${x[4]}`, g = [...gruposDe(x[0])][0]; return `<div class="versao ${g}${i === vi ? ' on' : ''}"><button data-vi="${i}"><span class="reg"><i></i>${x[0].map((r) => PAIS[r] || r).join(', ')}</span><small>${esc(nomeV(j, x))}${x[4] === 1 ? ' · digital' : ''}</small></button><button class="pilula ou${m[k] ? ' on' : ''}" style="background:${m[k] ? '' : 'var(--cartao2)'}" data-m="${esc(k)}" aria-pressed="${!!m[k]}">${m[k] ? 'Tenho' : 'Não tenho'}</button></div>`; }).join('')}
-    ${'<div id="texto"></div>'}${j.x ? '<p class="aviso">Os nomes desta ficha foram ligados automaticamente. Se algum não for o mesmo jogo, me avise.</p>' : ''}
-    ${dlc.length ? `<h2>${num(dlc.length)} DLCs e expansões</h2>${dlc.slice(0, 200).map((x) => `<div class="linha"><div>${esc(x[0])}<small>${x[2].map((r) => PAIS[r] || r).join(', ')}</small></div></div>`).join('')}` : ''}`;
-  const img = $('.capa-grande img', el); if (img) img.onerror = () => deNovo(img, () => { img.outerHTML = `<span class="sem">${esc(nomeV(j, v))}</span>`; });
+    <div id="texto"></div>
+    ${edicoes.length ? `<h2>Edições</h2>${edicoes.map(([x, i]) => { const c = capaV(j, x); return `<div class="versao${i === vi ? ' on' : ''}"><button data-vi="${i}"><span class="mini">${c ? `<img loading="lazy" alt="" referrerpolicy="origin" data-g="${esc(urlCapa(con, c))}" src="${esc(urlPequena(con, c))}" onerror="deNovo(this)">` : ''}</span><span><b>${esc(x[6])}</b><small>${x[0].filter((r) => r !== 'XX').map((r) => PAIS[r] || r).join(', ')}</small></span></button>${botao(x)}</div>`; }).join('')}` : ''}
+    ${dlc.length ? `<h2>DLCs e expansões (${num(dlc.length)})</h2>${dlc.slice(0, 200).map((x) => `<div class="linha"><div>${esc(x[0])}<small>${x[2].map((r) => PAIS[r] || r).join(', ')}</small></div></div>`).join('')}` : ''}`;
+  const img = $('.capa-grande img', el); if (img) img.onerror = () => deNovo(img, () => { img.outerHTML = `<span class="sem">${esc(nome)}</span>`; });
   if (!el.classList.contains('aberto')) { el.classList.add('aberto'); history.pushState({ det: 1 }, ''); }
   textos(con.id, n).then((t) => { if (t[n] && el.dataset.id === id) $('#texto', el).innerHTML = `<h2>Descrição</h2><p>${esc(t[n])}</p>`; }).catch(() => {});
   if (el.dataset.id !== id) el.scrollTop = 0;
@@ -225,17 +243,17 @@ function detalhe(con, d, n, vi) {
   $('.fechar', el).onclick = () => history.back();
   el.onclick = (e) => {
     const a = e.target.closest('[data-vi]'), b = e.target.closest('[data-m]');
-    if (a) detalhe(con, d, n, +a.dataset.vi);
-    if (b) { marcar(id, b.dataset.m); detalhe(con, d, n, vi); const t = $(`#grade [data-j="${n}"] .arte`); if (t) { $('.tenho', t)?.remove(); if (tenho(id)) t.insertAdjacentHTML('beforeend', '<span class="tenho">Tenho</span>'); } }
+    if (a) { detalhe(con, d, n, +a.dataset.vi, a.dataset.g); if (!a.dataset.g) el.scrollTop = 0; }
+    if (b) { marcar(id, b.dataset.m); detalhe(con, d, n, vi, atual?.[0]); const t = $(`#grade [data-j="${n}"] .arte`); if (t) { $('.tenho', t)?.remove(); if (tenho(id)) t.insertAdjacentHTML('beforeend', '<span class="tenho">Tenho</span>'); } }
   };
 }
-const vazioDetalhe = () => { const el = $('#detalhe'); el.classList.remove('aberto'); el.dataset.id = ''; el.onclick = null; el.innerHTML = '<p class="vazio-msg" style="padding-top:38vh;text-align:center">Toque num jogo para ver a ficha.</p>'; };
+const vazioDetalhe = () => { const el = $('#detalhe'); el.classList.remove('aberto'); el.dataset.id = ''; el.onclick = null; el.innerHTML = '<p class="vazio-msg" style="padding-top:38vh;text-align:center">Selecione um jogo</p>'; };
 addEventListener('popstate', () => { if ($('#detalhe').classList.contains('aberto')) vazioDetalhe(); });
 
 function ir(tela) {
   est.tela = tela; olho?.disconnect(); scrollTo(0, 0);
   document.querySelectorAll('#barra button').forEach((b) => { b.classList.toggle('on', b.dataset.vai === (tela === 'ajustes' ? 'inicio' : tela)); });
-  Promise.resolve(telas[tela]()).catch((e) => { $('#lista').insertAdjacentHTML('beforeend', `<div class="aviso">${esc(e.message)}. Confira a conexão e abra de novo.</div>`); });
+  Promise.resolve(telas[tela]()).catch((e) => { $('#lista').insertAdjacentHTML('beforeend', `<div class="aviso">${esc(e.message)}.</div>`); });
 }
 function abrirConsole(id) { Object.assign(est, { con: consoles.find((c) => c.id === id), reg: 'todos', pais: '', fmt: '', so: false, meus: false, q: '', aba: 'jogos' }); ir('jogos'); }
 $('#barra').onclick = (e) => { const b = e.target.closest('[data-vai]'); if (b) { est.q = ''; ir(b.dataset.vai); } };
@@ -259,7 +277,7 @@ aoMudar = () => { // chegaram marcações de outro aparelho
 vazioDetalhe();
 if (!NO_PC && !CHAVE) boasVindas();
 else {
-  comecar().catch((e) => { if ([401, 403, 404].includes(e.status)) boasVindas('A chave não foi aceita. Cole de novo'); else $('#lista').innerHTML = `<h1>Minha coleção</h1><div class="aviso">${esc(e.message)}. Confira a conexão e abra de novo.</div>`; });
+  comecar().catch((e) => { if ([401, 403, 404].includes(e.status)) boasVindas('Chave inválida'); else $('#lista').innerHTML = `<h1>Minha coleção</h1><div class="aviso">${esc(e.message)}.</div>`; });
   agendar(800);
   // procura catálogo novo depois de abrir; se houver, ele entra na próxima vez
   if (!NO_PC && ARVORE) setTimeout(() => procurarNovo().catch(() => {}), 4000);

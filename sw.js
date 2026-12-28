@@ -1,7 +1,7 @@
 /* monitor-gamer — guarda o app no aparelho para abrir sem internet.
    As listas de jogos ficam no cache "mg-dados", que o próprio app cuida (dados.js). */
-const VERSAO = 'mg-v1';
-const ARQUIVOS = ['./', 'index.html', 'style.css?v=1', 'dados.js?v=1', 'app.js?v=1', 'manifest.webmanifest', 'icones/icone-180.png', 'icones/icone-192.png', 'icones/icone-512.png'];
+const VERSAO = 'mg-v2';
+const ARQUIVOS = ['./', 'index.html', 'style.css?v=2', 'dados.js?v=2', 'app.js?v=2', 'manifest.webmanifest', 'icones/icone-180.png', 'icones/icone-192.png', 'icones/icone-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
