@@ -31,7 +31,7 @@ const carregar = (id) => (cache[id] ||= pegar(`${id}.json`).catch((e) => { delet
 // "G/" = GameTDB e "X/" = coleção do xlenore, as duas pelo código do disco
 // "I/" = imagem da IGDB (não garante que é a caixa oficial)
 // "T/" = TheGamesDB, só caixas com a faixa do console conferida
-const urlCapa = (con, c) => (c.startsWith('G/') ? `https://art.gametdb.com/${c.slice(2)}` : c.startsWith('X/') ? `https://raw.githubusercontent.com/xlenore/${c.slice(2).replace('/', '/main/covers/default/')}` : c.startsWith('T/') ? `https://cdn.thegamesdb.net/images/medium/boxart/front/${c.slice(2)}` : c.startsWith('I/') ? `https://images.igdb.com/igdb/image/upload/t_cover_big_2x/${c.slice(2)}.jpg` : c.startsWith('S/') ? `https://store.playstation.com/store/api/chihiro/00_09_000/container/${c.slice(2)}/image?w=440&h=440` : c.startsWith('P/') ? `https://image.api.playstation.com/${c.slice(2)}?w=440` : c.startsWith('E/') ? `https://wsrv.nl/?w=600&output=webp&q=82&url=${encodeURIComponent(`https://img-eshop.cdn.nintendo.net/i/${c.slice(2)}`)}` : c.startsWith('L/') ? `https://images.launchbox-app.com/${encodeURIComponent(c.slice(2))}` : `https://raw.githubusercontent.com/libretro-thumbnails/${con.capas}/master/Named_Boxarts/${encodeURIComponent(c)}.png`);
+const urlCapa = (con, c) => (c.startsWith('G/') ? `https://art.gametdb.com/${c.slice(2)}` : c.startsWith('X/') ? `https://raw.githubusercontent.com/xlenore/${c.slice(2).replace('/', '/main/covers/default/')}` : c.startsWith('T/') ? `https://cdn.thegamesdb.net/images/medium/boxart/front/${c.slice(2)}` : c.startsWith('I/') ? `https://images.igdb.com/igdb/image/upload/t_cover_big_2x/${c.slice(2)}.jpg` : c.startsWith('S/') ? `https://store.playstation.com/store/api/chihiro/00_09_000/container/${c.slice(2)}/image?w=440&h=440` : c.startsWith('P/') ? `https://image.api.playstation.com/${c.slice(2)}?w=440` : c.startsWith('E/') ? `https://img-eshop.cdn.nintendo.net/i/${encodeURIComponent(c.slice(2))}` : c.startsWith('L/') ? `https://images.launchbox-app.com/${encodeURIComponent(c.slice(2))}` : `https://raw.githubusercontent.com/libretro-thumbnails/${con.capas}/master/Named_Boxarts/${encodeURIComponent(c)}.png`);
 // na grade vai uma versão pequena (uns 20 KB em vez de até 900 KB). LaunchBox, eShop e libretro não têm versão
 // pequena: quem reduz é o wsrv.nl, que recebe só o endereço da capa
 function urlPequena(con, c) {
@@ -39,7 +39,6 @@ function urlPequena(con, c) {
   if (c.startsWith('T/')) return u.replace('/medium/', '/thumb/');
   if (c.startsWith('I/')) return u.replace('t_cover_big_2x', 't_cover_big');
   if (c.startsWith('P/')) return u.replace('w=440', 'w=240');
-  if (c.startsWith('E/')) return u.replace('w=600', 'w=240'); // a Nintendo não deixa outro site mostrar a imagem direto
   return `https://wsrv.nl/?w=240&output=webp&q=78&url=${encodeURIComponent(u)}`;
 }
 // a conexão às vezes cai no meio de muitas capas: tenta mais 3 vezes antes de desistir
@@ -48,7 +47,7 @@ function deNovo(img, desistir = () => img.remove()) {
   if (n > 3 || img.src.includes('/chihiro/')) { desistir(); return; }
   if (n > 1 && img.dataset.g) { img.dataset.u = img.dataset.g; } // a pequena falhou duas vezes: usa a original
   const url = (img.dataset.u ||= img.src);
-  setTimeout(() => { if (img.isConnected) img.src = `${url}${url.includes('?') ? '&' : '?'}t=${n}`; }, 700 * n + Math.random() * 600);
+  setTimeout(() => { if (img.isConnected) img.src = url.startsWith('https://img-eshop') ? url : `${url}${url.includes('?') ? '&' : '?'}t=${n}`; }, 700 * n + Math.random() * 600); // a Nintendo recusa endereço com número no fim
 }
 // se quem reduz estiver lento, a capa que está na tela há mais de 2 segundos vem direto da fonte
 setInterval(() => {
@@ -63,9 +62,11 @@ setInterval(() => {
 const arte = (con, c, nome) => `<span class="sem">${esc(nome)}</span>${c ? `<img loading="lazy" decoding="async" alt="" referrerpolicy="origin" data-g="${esc(urlCapa(con, c))}" src="${esc(urlPequena(con, c))}" onload="this.previousElementSibling?.remove()" onerror="deNovo(this)">` : ''}`;
 
 /** versão mostrada: a lista já vem na ordem Americano > Europeu > Japonês > Outros */
+// na Europa: britânica, depois europeia, depois a que é a mesma dos Estados Unidos; por último as de um só país. Física antes de digital
+const ordemEu = (v) => (v[0].includes('UK') ? 0 : v[0].includes('EU') ? (v[0].includes('US') ? 4 : 2) : v[0].includes('IE') ? 5 : 6) + (v[4] === 1 ? 1 : 0);
 function versaoPara(j, reg, pais) {
   if (reg === 'todos') return j.v[0];
-  if (reg === 'eu' && !pais) { const uk = j.v.find((v) => v[0].includes('UK') && !v[6]); if (uk) return uk; } // na Europa, a britânica é a padrão
+  if (reg === 'eu' && !pais) return j.v.filter((v) => gruposDe(v[0]).has('eu')).sort((a, b) => !!a[6] - !!b[6] || ordemEu(a) - ordemEu(b))[0];
   return j.v.find((v) => (pais ? v[0].includes(pais) : gruposDe(v[0]).has(reg)));
 }
 const nomeV = (j, v) => (v[6] ? j.n : v[1] || j.n); // v[6] = edição (Collector's, Deluxe...)
@@ -219,9 +220,10 @@ function detalhe(con, d, n, vi, aba) {
   const j = d.jogos[n], v = j.v[vi], id = idJogo(con, j), m = meus[id] || {}, el = $('#detalhe');
   const dlc = d.dlc.filter((x) => x[1] === n), capa = capaV(j, v) || j.c || '';
   const comuns = j.v.map((x, i) => [x, i]).filter(([x]) => !x[6]), edicoes = j.v.map((x, i) => [x, i]).filter(([x]) => x[6]);
-  const abas = GRUPOS.map(([g, t]) => [g, t, comuns.filter(([x]) => gruposDe(x[0]).has(g)).sort(([a], [b]) => (g === 'eu' ? b[0].includes('UK') - a[0].includes('UK') : 0))]).filter((x) => x[2].length);
+  const abas = GRUPOS.map(([g, t]) => [g, t, comuns.filter(([x]) => gruposDe(x[0]).has(g)).sort(([a], [b]) => (g === 'eu' ? ordemEu(a) - ordemEu(b) : 0))]).filter((x) => x[2].length);
   const atual = abas.find((x) => x[0] === aba && x[2].some(([, i]) => i === vi)) || abas.find((x) => x[2].some(([, i]) => i === vi)) || abas[0];
   const pais = (x, g) => { const r = x[0].filter((y) => gruposDe([y]).has(g)); return r.map((y) => PAIS[y] || y).join(', '); };
+  const rotulo = (x) => pais(x, atual[0]) + (x[4] === 1 && atual[2].some(([y]) => y[4] !== 1) ? ' · Digital' : '');
   const f = [['Console', con.nome], ['Edição', v[6]], ['Ano', j.a], ['Desenvolvedora', j.d], ['Publicadora', j.p], ['Gênero', j.g], ['Jogadores', j.j], ['Idiomas', v[2] && v[2].split(/[,+]/).map((l) => LINGUA[l.slice(0, 2)] || l).join(', ')], ['Código', v[3]], ['Formato', ['Físico', 'Digital', ''][v[4]]]].filter((x) => x[1]);
   const botao = (x) => { const k = chaveV(j, x), on = !!m[k]; return `<button class="pilula ou tem${on ? ' on' : ''}" data-m="${esc(k)}" aria-pressed="${on}">${on ? 'Tenho' : 'Não tenho'}</button>`; };
   const nome = nomeV(j, v);
@@ -229,7 +231,7 @@ function detalhe(con, d, n, vi, aba) {
     <div class="capa-grande">${capa ? `<img referrerpolicy="origin" src="${esc(urlCapa(con, capa))}" alt="Capa de ${esc(nome)}">` : `<span class="sem">${esc(nome)}</span>`}</div>
     <h1>${esc(nome)}</h1>${nome !== j.n ? `<p class="sub">${esc(j.n)}</p>` : ''}
     ${abas.length ? `<div class="faixa abas" role="tablist">${abas.map(([g, t, l]) => `<button class="pilula ${g}${atual && g === atual[0] && !v[6] ? ' on' : ''}" role="tab" aria-selected="${!!atual && g === atual[0] && !v[6]}" data-g="${g}" data-vi="${l[0][1]}"><i></i>${t}</button>`).join('')}</div>` : ''}
-    ${atual && !v[6] && atual[2].length > 1 ? `<div class="faixa sub-abas" role="tablist">${atual[2].map(([x, i]) => `<button class="${i === vi ? 'on' : ''}" role="tab" aria-selected="${i === vi}" data-g="${atual[0]}" data-vi="${i}">${esc(pais(x, atual[0]))}${x[4] === 1 && atual[2].some(([y]) => y[4] !== 1) ? ' · Digital' : ''}</button>`).join('')}</div>` : ''}
+    ${atual && !v[6] && atual[2].length > 1 ? `<div class="faixa sub-abas" role="tablist">${atual[2].map(([x, i]) => `<button class="${i === vi ? 'on' : ''}" role="tab" aria-selected="${i === vi}" data-g="${atual[0]}" data-vi="${i}">${esc(rotulo(x))}${atual[2].filter(([y]) => rotulo(y) === rotulo(x)).length > 1 && x[2] ? ` · ${esc(LINGUA[x[2].slice(0, 2)] || x[2])}` : ''}</button>`).join('')}</div>` : ''}
     <div class="acoes">${botao(v)}${[['fav', 'Favorito'], ['zer', 'Zerado'], ['qro', 'Quero jogar']].map(([k, t]) => `<button class="pilula${m[k] ? ' on' : ''}" data-m="${k}" aria-pressed="${!!m[k]}">${t}</button>`).join('')}</div>
     <dl class="ficha">${f.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>
     <div id="texto"></div>
